@@ -1,0 +1,1 @@
+[{"ts":"2026-11-28T13:29:11+00:00","thr_old":null,"thr_new":0.6657641215946225,"n_train":519109,"positives":8011,"live_outcomes":0,"changes":[{"feature":"rsi","delta":1.453,"weight":1.553},{"feature":"mom6","delta":-1.425,"weight":-1.225},{"feature":"mom24","delta":-1.154,"weight":-1.054}]}]
