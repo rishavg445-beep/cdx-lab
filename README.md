@@ -2,40 +2,49 @@
 
 CoinDCX futures market research scanner and GitHub Pages dashboard.
 
-## What it does
+## Research engine
 
-- Scans eligible CoinDCX futures instruments using public market-data endpoints.
-- Produces research-only signal and watchlist candidates.
-- Stores scan output in `docs/data/` for the static dashboard.
-- Tracks prediction outcomes and walk-forward backtest statistics.
+- Fetches up to 90 days of hourly CoinDCX futures OHLCV data in 30-day API windows.
+- Uses a chronological walk-forward backtest: 30-day warm-up followed by six 10-day out-of-sample folds.
+- Uses a separate 7-day threshold-calibration window before each test fold.
+- Retrains the model on older, fully matured historical labels; keeps the newest seven days out of fitting for threshold calibration.
+- Records validation statistics, historical backtest metrics, live prediction outcomes, and model-weight changes.
 - Does not place trades or require exchange trading credentials.
 
 ## Live dashboard
 
-The dashboard is served from `docs/index.html` and reads the JSON files in `docs/data/`.
+The dashboard is served from `docs/index.html` and reads JSON files in `docs/data/`.
 It refreshes its displayed data every minute. New market results appear after a scanner run
 finishes and publishes updated JSON files.
 
 ## Scheduled scanner
 
-GitHub Actions runs `bot.py` every 30 minutes (and can also be started manually):
+GitHub Actions is configured for an approximately 90-minute cadence (UTC schedule at
+:07 and :37 in alternating hours), plus manual runs:
 
 1. Open the repository's **Actions** tab.
 2. Select **CDX Lab scanner**.
 3. Choose **Run workflow** to start a manual scan.
 
-The workflow installs `requirements.txt`, runs the scanner with `MARGIN=USDT`, and commits
-updated scan data, model state, prediction history, and logs to `main`.
+The workflow installs `requirements.txt`, runs `bot.py` with `MARGIN=USDT` and
+`HISTORY_DAYS=90`, then commits updated scan data, model state, prediction history, and logs
+to `main`.
 
-If scheduled runs do not start, check that GitHub Actions are enabled for the repository and
-that the workflow has permission to write repository contents.
+Scheduled GitHub Actions runs can be delayed during periods of high platform load.
+
+## GitHub Actions usage
+
+This repository is currently public. GitHub documents standard GitHub-hosted runner usage
+in public repositories as free; the monthly included minutes apply to private repositories
+using standard hosted runners. See
+https://docs.github.com/en/actions/concepts/billing-and-usage.
 
 ## Important limitations
 
-- Dashboard refresh is not a WebSocket stream. It refreshes the published scan snapshot;
-  the scanner itself runs on a schedule and may take several minutes.
-- A model score is a ranking/model output, not a guaranteed or necessarily calibrated
-  probability of profit.
-- Review the walk-forward backtest and live graded outcomes before considering any signal.
-- Futures and low-liquidity assets can lose value rapidly. This project is recommendation-only
-  and is not financial advice.
+- The 90-day target depends on CoinDCX returning sufficient historical candles for each pair.
+  Newly listed instruments naturally have shorter histories.
+- The dashboard refreshes the published snapshot; it is not a WebSocket feed.
+- Model scores are rankings, not guaranteed or necessarily calibrated probabilities of profit.
+- Backtests are simulations and can differ from live fills due to spread, slippage, funding,
+  liquidity, and market impact. Futures and small-cap assets can lose value rapidly.
+- Recommendation-only: no orders are placed. This is not financial advice.
