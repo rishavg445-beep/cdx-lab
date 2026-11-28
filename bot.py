@@ -12,6 +12,8 @@ MARGIN = os.getenv("MARGIN", "INR")                  # which active-instrument l
 H, TARGET, TP1, STAKE, COST = 24, 0.25, 0.15, 0.10, 0.006   # horizon(h), pump target, TP1, stake/trade, round-trip cost
 MIN_VOL = float(os.getenv("MIN_VOL", 100000))        # min approx 24h volume (USDT) = liquidity floor
 TOP_EXCL, MAX_RECS, MAX_SEC, PUMP_MIN, LATE = 25, 8, 1500, 0.25, 0.20
+HISTORY_DAYS, WARMUP_DAYS, FOLD_DAYS = 90, 30, 10
+CALIBRATION_DAYS = 7
 DISCLAIMER = "Probabilistic research signals, not financial advice. Small-cap futures are extremely risky. Recommendation-only: no trades are placed."
 MAJORS = set("""BTC ETH BNB XRP SOL ADA DOGE TRX AVAX DOT LINK MATIC POL LTC BCH SHIB TON ATOM XLM ETC NEAR UNI APT ARB OP FIL HBAR
 ICP INJ SUI AAVE MKR LDO RUNE ALGO VET EGLD SAND MANA AXS GALA FTM SEI TIA PEPE WIF BONK FLOKI RENDER FET IMX STX EOS XMR
@@ -74,11 +76,12 @@ def live_prices():
     return d.get("prices", {}) if isinstance(d, dict) and isinstance(d.get("prices"), dict) else {}
 
 def candles(pair, now):
-    """~60 days of 1h candles (two 30-day requests). Returns clean hourly DataFrame o,h,l,c,v or None."""
+    """Fetch up to 90 days of hourly candles in 30-day API windows."""
     rows, end = [], int(now.timestamp())
-    for k in range(2):
+    for k in range(math.ceil(HISTORY_DAYS / 30)):
         to = end - k * 30 * 86400
-        d = get(f"{PUB}/market_data/candlesticks", pair=pair, resolution="60", pcode="f", **{"from": to - 30 * 86400, "to": to})
+        start = max(end - HISTORY_DAYS * 86400, to - 30 * 86400)
+        d = get(f"{PUB}/market_data/candlesticks", pair=pair, resolution="60", pcode="f", **{"from": start, "to": to})
         if isinstance(d, dict) and d.get("s") == "ok" and isinstance(d.get("data"), list): rows += d["data"]
     need = ["open", "high", "low", "close", "volume", "time"]
     if len(rows) < 200: return None
@@ -189,21 +192,51 @@ def metrics(S, O):
                 assumptions=f"TP1 +{TP1:.0%}, SL 2xATR(4-12%), {STAKE:.0%} stake/trade, {COST:.1%} round-trip cost, unleveraged, hit = high reaches +{TARGET:.0%} within {H}h")
 
 def backtest(D, A):
-    D = D.dropna(subset=FEATS + ["atr", "gain"]).reset_index(drop=True); D["y"] = (D.gain >= TARGET).astype(float)
-    t1 = D.ts.max(); ed = [t1 - pd.Timedelta(days=40) + pd.Timedelta(days=10 * k) for k in range(5)]; m, parts, oos = default_model(), [], []
-    for k in range(4):
-        tr = D[D.ts < ed[k] - pd.Timedelta(hours=H)]; te = D[(D.ts >= ed[k]) & ((D.ts <= ed[4]) if k == 3 else (D.ts < ed[k + 1]))].copy()
-        m, _ = train(tr, m); oos.append(te)
-        if m["fitted"]:
-            m["thr"] = pick_thr(predict(m, tr), tr.y.values); te["prob"] = predict(m, te); parts.append(te[te.prob >= m["thr"]])
-    O = pd.concat(oos); S = dedupe(pd.concat(parts)) if parts else pd.DataFrame()
-    if S.empty: return dict(metrics(O.iloc[0:0].assign(ret=[], status=[], mg=[]), O), note="no signals (model not fitted / too few samples)")
+    """Chronological walk-forward test: 30d warm-up, then six 10d OOS folds.
+    Each fold fits only on older rows and chooses its threshold on a separate
+    7d calibration window before scoring the untouched test fold."""
+    D = D.dropna(subset=FEATS + ["atr", "gain"]).reset_index(drop=True)
+    D["y"] = (D.gain >= TARGET).astype(float)
+    t1 = D.ts.max()
+    oos_days = HISTORY_DAYS - WARMUP_DAYS
+    folds = max(1, oos_days // FOLD_DAYS)
+    oos_days = folds * FOLD_DAYS
+    test_start = t1 - pd.Timedelta(days=oos_days)
+    edges = [test_start + pd.Timedelta(days=FOLD_DAYS * k) for k in range(folds + 1)]
+    m, parts, oos = default_model(), [], []
+    for k in range(folds):
+        fold_start, fold_end = edges[k], edges[k + 1]
+        cal_end = fold_start - pd.Timedelta(hours=H)
+        cal_start = cal_end - pd.Timedelta(days=CALIBRATION_DAYS)
+        fit = D[D.ts < cal_start - pd.Timedelta(hours=H)]
+        cal = D[(D.ts >= cal_start) & (D.ts < cal_end)]
+        te = D[(D.ts >= fold_start) & (D.ts < fold_end)].copy()
+        oos.append(te)
+        m, _ = train(fit, m)
+        if m["fitted"] and len(cal) >= 20 and len(te):
+            threshold = pick_thr(predict(m, cal), cal.y.values)
+            te["prob"] = predict(m, te)
+            parts.append(te[te.prob >= threshold])
+    O = pd.concat(oos, ignore_index=False) if oos else D.iloc[0:0]
+    S = dedupe(pd.concat(parts)) if parts else pd.DataFrame()
+    if S.empty:
+        result = metrics(O.iloc[0:0].assign(ret=[], status=[], mg=[]), O)
+        result["note"] = "No qualifying signals in the out-of-sample folds."
+        result.update(history_days=HISTORY_DAYS, warmup_days=WARMUP_DAYS, oos_days=oos_days,
+                      folds=folds, calibration_days=CALIBRATION_DAYS,
+                      data_start=str(D.ts.min()), data_end=str(D.ts.max()))
+        return result
     res = []
     for r in S.itertuples():
-        a = A[r.pair]; i = int(a["ix"].get_indexer([r.ts])[0]); res.append(trade(a, i, min(max(2 * r.atr, .04), .12)) or (0.0, "exp", 0.0))
+        a = A[r.pair]; i = int(a["ix"].get_indexer([r.ts])[0])
+        res.append(trade(a, i, min(max(2 * r.atr, .04), .12)) or (0.0, "exp", 0.0))
     S = S.assign(ret=[x[0] for x in res], status=[x[1] for x in res], mg=[x[2] for x in res])
     S[["pair", "ts", "prob", "y", "status", "ret"]].round({"prob": 4, "ret": 4}).to_csv(P("docs", "data", "backtest_signals.csv"), index=False)
-    return metrics(S, O)
+    result = metrics(S, O)
+    result.update(history_days=HISTORY_DAYS, warmup_days=WARMUP_DAYS, oos_days=oos_days,
+                  folds=folds, calibration_days=CALIBRATION_DAYS,
+                  data_start=str(D.ts.min()), data_end=str(D.ts.max()))
+    return result
 
 # ---------- live prediction ledger ----------
 def stats(ps):
@@ -256,15 +289,37 @@ def run(now=None):
     if not model or model.get("feats") != FEATS: model = default_model()
     lab = D.dropna(subset=FEATS + ["atr", "gain"]).copy(); lab["y"] = (lab.gain >= TARGET).astype(float)
     boost = [(p["pair"], pd.Timestamp(p["bar"])) for p in preds if p["status"] in ("tp", "sl", "exp")]
-    new, delta = train(lab, model, boost)
+    # Fit on older fully matured examples. Keep the newest seven days separate
+    # for threshold calibration; those rows are not used to fit this run's model.
+    cal_end = lab.ts.max() - pd.Timedelta(hours=H)
+    cal_start = cal_end - pd.Timedelta(days=CALIBRATION_DAYS)
+    fit_lab = lab[lab.ts < cal_start - pd.Timedelta(hours=H)]
+    cal_lab = lab[(lab.ts >= cal_start) & (lab.ts < cal_end)]
+    new, delta = train(fit_lab, model, boost)
     learn = jload(f"{OUT}/learning.json", [])
     if delta is not None:
-        tn = pick_thr(predict(new, lab), lab.y.values); new["thr"] = tn if not model["fitted"] else .5 * model["thr"] + .5 * tn
+        if len(cal_lab) >= 20:
+            cal_prob = predict(new, cal_lab)
+            tn = pick_thr(cal_prob, cal_lab.y.values)
+            chosen = cal_prob >= tn
+            val_precision = float(cal_lab.y.values[chosen].mean()) if chosen.any() else None
+            val_base = float(cal_lab.y.mean())
+            new["validation"] = dict(samples=len(cal_lab), signals=int(chosen.sum()),
+                                     precision_pct=round(100 * val_precision, 2) if val_precision is not None else None,
+                                     base_rate_pct=round(100 * val_base, 2),
+                                     above_base_rate=bool(val_precision is not None and val_precision > val_base))
+            new["thr"] = tn
+        else:
+            new["validation"] = dict(samples=len(cal_lab), signals=0, precision_pct=None,
+                                     base_rate_pct=None, above_base_rate=False)
         ch = sorted(delta.items(), key=lambda kv: -abs(kv[1]))[:3]
-        learn.append(dict(ts=iso, thr_old=model["thr"] if model["fitted"] else None, thr_new=new["thr"], n_train=len(lab), positives=int(lab.y.sum()),
-                          live_outcomes=len(boost), changes=[dict(feature=k, delta=round(v, 3), weight=round(new["w"][FEATS.index(k)], 3)) for k, v in ch]))
+        learn.append(dict(ts=iso, thr_old=model["thr"] if model["fitted"] else None, thr_new=new["thr"],
+                          n_train=len(fit_lab), positives=int(fit_lab.y.sum()), calibration_samples=len(cal_lab),
+                          validation=new.get("validation"), live_outcomes=len(boost),
+                          changes=[dict(feature=k, delta=round(v, 3), weight=round(new["w"][FEATS.index(k)], 3)) for k, v in ch]))
     new["updated"] = iso; jsave(MODEL, new); jsave(f"{OUT}/learning.json", learn[-100:])
-    bt = backtest(D, A); jsave(f"{OUT}/backtest.json", dict(bt, ts=iso))
+    bt = backtest(D, A)
+    jsave(f"{OUT}/backtest.json", dict(bt, ts=iso))
     # --- score latest completed bar of every pair ---
     L = D.dropna(subset=FEATS + ["atr"]).groupby("pair").tail(1); L = L[L.ts >= nw - pd.Timedelta(hours=3)].copy()
     recs, pumped, msg = [], [], ""
