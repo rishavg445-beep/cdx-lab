@@ -7,7 +7,11 @@ CoinDCX futures market research scanner and GitHub Pages dashboard.
 - Fetches up to 90 days of hourly CoinDCX futures OHLCV data in 30-day API windows.
 - Uses a chronological walk-forward backtest: 30-day warm-up followed by six 10-day out-of-sample folds.
 - Uses a separate 7-day threshold-calibration window before each test fold.
-- Retrains the model on older, fully matured historical labels; keeps the newest seven days out of fitting for threshold calibration.
+- Retrains on older, fully matured historical labels; keeps the newest seven days out of fitting for threshold calibration.
+- Does not upweight outcomes from the model's own previous picks, avoiding a self-reinforcing training feedback loop.
+- Reports pump-detection precision separately from simulated TP1 trading win rate and net trade returns.
+- Stress-tests average net trade return under 0.6%, 1.0%, and 1.5% round-trip cost assumptions.
+- Reports observed per-pair history coverage rather than assuming every listed contract has a full 90 days.
 - Records validation statistics, historical backtest metrics, live prediction outcomes, and model-weight changes.
 - Does not place trades or require exchange trading credentials.
 
