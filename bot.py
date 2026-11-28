@@ -94,8 +94,12 @@ def candles(pair, now):
     if len(df) and df.index[-1] + pd.Timedelta(hours=1) > now: df = df.iloc[:-1]      # drop unfinished bar
     if len(df) < 200: return None
     ix = pd.date_range(df.index[0], df.index[-1], freq="h")
-    if len(df) / len(ix) < 0.6: return None                                           # too many gaps = illiquid
-    df = df.reindex(ix); df["c"] = df.c.ffill(); df["v"] = df.v.fillna(0)
+    df = df.reindex(ix)
+    missing = df.c.isna()
+    if missing.mean() > 0.15: return None                                             # reject sparse hourly histories
+    gap_runs = missing.groupby((~missing).cumsum()).sum()
+    if len(gap_runs) and int(gap_runs.max()) > 6: return None                          # reject long stale-price stretches
+    df["c"] = df.c.ffill(); df["v"] = df.v.fillna(0)
     for k in "ohl": df[k] = df[k].fillna(df.c)
     return df
 
