@@ -12,6 +12,8 @@ CoinDCX futures market research scanner and GitHub Pages dashboard.
 - Reports pump-detection precision separately from simulated TP1 trading win rate and net trade returns.
 - Stress-tests average net trade return under 0.6%, 1.0%, and 1.5% round-trip cost assumptions.
 - Reports observed per-pair history coverage rather than assuming every listed contract has a full 90 days.
+- Explicitly warns that the current-active-contract universe has survivorship bias and hourly OHLC candles cannot reveal the exact intrabar price path.
+- Runs unit tests for forward-only pump labels and conservative stop/target collision handling before each scan.
 - Records validation statistics, historical backtest metrics, live prediction outcomes, and model-weight changes.
 - Does not place trades or require exchange trading credentials.
 
