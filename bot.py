@@ -208,6 +208,12 @@ def backtest(D, A):
     7d calibration window before scoring the untouched test fold."""
     D = D.dropna(subset=FEATS + ["atr", "gain"]).reset_index(drop=True)
     D["y"] = (D.gain >= TARGET).astype(float)
+    coverage = D.groupby("pair").ts.agg(["min", "max"])
+    pair_days = (coverage["max"] - coverage["min"]).dt.total_seconds() / 86400
+    coverage_meta = dict(pairs_in_backtest=int(len(coverage)),
+                         median_pair_history_days=round(float(pair_days.median()), 1) if len(pair_days) else 0,
+                         pairs_with_60d_history=int((pair_days >= 60).sum()),
+                         pairs_with_80d_history=int((pair_days >= 80).sum()))
     t1 = D.ts.max()
     oos_days = HISTORY_DAYS - WARMUP_DAYS
     folds = max(1, oos_days // FOLD_DAYS)
@@ -235,7 +241,7 @@ def backtest(D, A):
         result["note"] = "No qualifying signals in the out-of-sample folds."
         result.update(history_days=HISTORY_DAYS, warmup_days=WARMUP_DAYS, oos_days=oos_days,
                       folds=folds, calibration_days=CALIBRATION_DAYS,
-                      data_start=str(D.ts.min()), data_end=str(D.ts.max()))
+                      data_start=str(D.ts.min()), data_end=str(D.ts.max()), **coverage_meta)
         return result
     res = []
     for r in S.itertuples():
@@ -246,7 +252,7 @@ def backtest(D, A):
     result = metrics(S, O)
     result.update(history_days=HISTORY_DAYS, warmup_days=WARMUP_DAYS, oos_days=oos_days,
                   folds=folds, calibration_days=CALIBRATION_DAYS,
-                  data_start=str(D.ts.min()), data_end=str(D.ts.max()))
+                  data_start=str(D.ts.min()), data_end=str(D.ts.max()), **coverage_meta)
     return result
 
 # ---------- live prediction ledger ----------
