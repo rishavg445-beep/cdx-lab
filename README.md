@@ -19,8 +19,7 @@ finishes and publishes updated JSON files.
 
 ## Scheduled scanner
 
-GitHub Actions is configured for an approximately 90-minute cadence (UTC schedule at
-:07 and :37 in alternating hours), plus manual runs:
+GitHub Actions is configured for an exact 45-minute UTC cron cadence (:00, :45, :30, :15 in a repeating 3-hour pattern), plus manual runs. GitHub may delay scheduled starts during periods of high load:
 
 1. Open the repository's **Actions** tab.
 2. Select **CDX Lab scanner**.
@@ -30,7 +29,7 @@ The workflow installs `requirements.txt`, runs `bot.py` with `MARGIN=USDT` and
 `HISTORY_DAYS=90`, then commits updated scan data, model state, prediction history, and logs
 to `main`.
 
-Scheduled GitHub Actions runs can be delayed during periods of high platform load.
+The scanner job has a 35-minute timeout so a normal run should finish before the next scheduled slot. If a run takes longer, the concurrency setting prevents overlapping runs.
 
 ## GitHub Actions usage
 
