@@ -1,0 +1,50 @@
+name: CDX Lab scanner
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,37 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cdx-lab-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run CoinDCX research scanner
+        env:
+          MARGIN: USDT
+        run: python bot.py
+
+      - name: Publish latest scan data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data state/model.json state/predictions.json logs/run.log
+          if git diff --cached --quiet; then
+            echo "No generated data changes to publish."
+          else
+            git commit -m "Update scheduled scanner results"
+            git push origin HEAD:main
+          fi
