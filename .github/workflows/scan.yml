@@ -46,6 +46,9 @@ jobs:
       - name: Validate Python syntax
         run: python -m py_compile bot.py
 
+      - name: Run research-engine tests
+        run: python -m unittest discover -s tests -v
+
       - name: Run CoinDCX research scanner
         env:
           MARGIN: USDT
