@@ -213,7 +213,9 @@ def backtest(D, A):
     coverage_meta = dict(pairs_in_backtest=int(len(coverage)),
                          median_pair_history_days=round(float(pair_days.median()), 1) if len(pair_days) else 0,
                          pairs_with_60d_history=int((pair_days >= 60).sum()),
-                         pairs_with_80d_history=int((pair_days >= 80).sum()))
+                         pairs_with_80d_history=int((pair_days >= 80).sum()),
+                         survivorship_bias_warning="Universe is current active contracts only; delisted historical contracts are not included.",
+                         execution_warning="Hourly OHLC candles cannot reveal intrabar path; simulator assumes stop-loss first if stop and target are both touched in one candle.")
     t1 = D.ts.max()
     oos_days = HISTORY_DAYS - WARMUP_DAYS
     folds = max(1, oos_days // FOLD_DAYS)
