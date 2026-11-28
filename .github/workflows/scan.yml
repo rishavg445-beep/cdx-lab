@@ -58,5 +58,9 @@ jobs:
             echo "No generated data changes to publish."
           else
             git commit -m "Update scheduled scanner results"
+            # Rebase on the latest main so dashboard/workflow edits made while
+            # this scan was running do not cause a non-fast-forward push failure.
+            git fetch origin main
+            git rebase origin/main
             git push origin HEAD:main
           fi
