@@ -2,6 +2,12 @@ name: CDX Lab scanner
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "bot.py"
+      - "requirements.txt"
+      - ".github/workflows/scan.yml"
   schedule:
     # 90-minute cadence in UTC: 00:07, 01:37, 03:07, 04:37, ... 22:37
     - cron: "7 0,3,6,9,12,15,18,21 * * *"
