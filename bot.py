@@ -145,8 +145,8 @@ def irls(X, y, sw, w0, b0, l2=1e-3, it=15):
         if np.abs(st).max() < 1e-5: break
     return th[:-1], th[-1]
 
-def train(D, m, boost=()):
-    """Refit on labelled rows (D.y). Rows matching matured live predictions (`boost`) get 5x weight. Returns (model, weight_delta)."""
+def train(D, m):
+    """Refit on matured labelled rows only; never upweight prior model-selected rows."""
     if len(D) < 3000 or D.y.sum() < 30: return m, None
     X, y = D[FEATS].values.astype(float), D.y.values; mu, sd = X.mean(0), X.std(0) + 1e-9
     if m.get("fitted"):
@@ -154,7 +154,6 @@ def train(D, m, boost=()):
         w0, b0 = ow * sd / os_, m["b"] + float((ow * (mu - om) / os_).sum())
     else: w0, b0 = np.array(m["w"]), math.log(y.mean() / (1 - y.mean()))
     sw = np.ones(len(D))
-    if len(boost): sw[pd.MultiIndex.from_arrays([D.pair, D.ts]).isin(list(boost))] = 5
     w, b = irls((X - mu) / sd, y, sw, w0, b0)
     return dict(m, w=w.tolist(), b=float(b), mu=mu.tolist(), sd=sd.tolist(), fitted=True, n=len(D), pos=int(y.sum())), dict(zip(FEATS, (w - w0).tolist()))
 
@@ -183,13 +182,25 @@ def metrics(S, O):
     E["ep"] = (g.isna() | (g > pd.Timedelta(hours=H))).cumsum(); n = len(S); tp = int(S.y.sum()) if n else 0
     r = S.sort_values("ts").ret.values if n else np.array([]); eq = np.cumprod(1 + STAKE * r) if n else np.array([1.0])
     ne = int(E.ep.nunique()); caught = int(E.loc[E.index.isin(S.index), "ep"].nunique()) if n else 0
-    return dict(method="walk-forward out-of-sample, 4 folds x 10d (first ~20d = warm-up)", signals=n, hits=tp, false_positives=n - tp,
-                hit_rate_pct=round(100 * tp / n, 1) if n else None, precision_pct=round(100 * tp / n, 1) if n else None,
-                recall_pct=round(100 * caught / ne, 1) if ne else None, pump_episodes=ne, base_rate_pct=round(100 * float(O.y.mean()), 2),
-                win_rate_pct=round(100 * float((S.status == "tp").mean()), 1) if n else None,
-                avg_return_pct=round(100 * float(r.mean()), 2) if n else None, avg_max_gain_pct=round(100 * float(S.mg.mean()), 1) if n else None,
-                max_drawdown_pct=round(100 * float((eq / np.maximum.accumulate(eq) - 1).min()), 1),
-                assumptions=f"TP1 +{TP1:.0%}, SL 2xATR(4-12%), {STAKE:.0%} stake/trade, {COST:.1%} round-trip cost, unleveraged, hit = high reaches +{TARGET:.0%} within {H}h")
+    gross = r + COST
+    def cost_case(cost):
+        net = gross - cost
+        wins, losses = net[net > 0], net[net < 0]
+        return dict(avg_net_return_pct=round(100 * float(net.mean()), 2) if len(net) else None,
+                    profit_factor=round(float(wins.sum() / abs(losses.sum())), 3) if len(losses) and len(wins) else (None if not len(wins) else "inf"),
+                    profitable_trade_pct=round(100 * float((net > 0).mean()), 1) if len(net) else None)
+    stress = {f"{cost:.3f}": cost_case(cost) for cost in (0.006, 0.010, 0.015)}
+    return dict(method="chronological walk-forward; 6 x 10-day out-of-sample folds; 30-day initial warm-up; 7-day threshold calibration",
+                signals=n, pump_hits=tp, false_positives=n - tp,
+                pump_precision_pct=round(100 * tp / n, 1) if n else None,
+                pump_recall_pct=round(100 * caught / ne, 1) if ne else None,
+                pump_episodes=ne, pump_base_rate_pct=round(100 * float(O.y.mean()), 2),
+                tp1_win_rate_pct=round(100 * float((S.status == "tp").mean()), 1) if n else None,
+                avg_net_trade_return_pct=round(100 * float(r.mean()), 2) if n else None,
+                avg_max_favourable_move_pct=round(100 * float(S.mg.mean()), 1) if n else None,
+                sequential_trade_drawdown_pct=round(100 * float((eq / np.maximum.accumulate(eq) - 1).min()), 1),
+                profit_factor=stress["0.006"]["profit_factor"], cost_stress=stress,
+                assumptions=f"TP1 +{TP1:.0%}, SL 2xATR(4-12%), {STAKE:.0%} notional per trade, {COST:.1%} assumed round-trip cost; costs stress-tested at 0.6%, 1.0%, 1.5%; sequential trade-equity drawdown is not a concurrent portfolio drawdown; pump label = high reaches +{TARGET:.0%} within {H}h")
 
 def backtest(D, A):
     """Chronological walk-forward test: 30d warm-up, then six 10d OOS folds.
@@ -288,14 +299,13 @@ def run(now=None):
     model = jload(MODEL, None)
     if not model or model.get("feats") != FEATS: model = default_model()
     lab = D.dropna(subset=FEATS + ["atr", "gain"]).copy(); lab["y"] = (lab.gain >= TARGET).astype(float)
-    boost = [(p["pair"], pd.Timestamp(p["bar"])) for p in preds if p["status"] in ("tp", "sl", "exp")]
     # Fit on older fully matured examples. Keep the newest seven days separate
     # for threshold calibration; those rows are not used to fit this run's model.
     cal_end = lab.ts.max() - pd.Timedelta(hours=H)
     cal_start = cal_end - pd.Timedelta(days=CALIBRATION_DAYS)
     fit_lab = lab[lab.ts < cal_start - pd.Timedelta(hours=H)]
     cal_lab = lab[(lab.ts >= cal_start) & (lab.ts < cal_end)]
-    new, delta = train(fit_lab, model, boost)
+    new, delta = train(fit_lab, model)
     learn = jload(f"{OUT}/learning.json", [])
     if delta is not None:
         if len(cal_lab) >= 20:
@@ -315,7 +325,7 @@ def run(now=None):
         ch = sorted(delta.items(), key=lambda kv: -abs(kv[1]))[:3]
         learn.append(dict(ts=iso, thr_old=model["thr"] if model["fitted"] else None, thr_new=new["thr"],
                           n_train=len(fit_lab), positives=int(fit_lab.y.sum()), calibration_samples=len(cal_lab),
-                          validation=new.get("validation"), live_outcomes=len(boost),
+                          validation=new.get("validation"),
                           changes=[dict(feature=k, delta=round(v, 3), weight=round(new["w"][FEATS.index(k)], 3)) for k, v in ch]))
     new["updated"] = iso; jsave(MODEL, new); jsave(f"{OUT}/learning.json", learn[-100:])
     bt = backtest(D, A)
