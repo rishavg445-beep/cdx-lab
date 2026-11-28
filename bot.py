@@ -12,7 +12,7 @@ MARGIN = os.getenv("MARGIN", "INR")                  # which active-instrument l
 H, TARGET, TP1, STAKE, COST = 24, 0.25, 0.15, 0.10, 0.006   # horizon(h), pump target, TP1, stake/trade, round-trip cost
 MIN_VOL = float(os.getenv("MIN_VOL", 100000))        # min approx 24h volume (USDT) = liquidity floor
 TOP_EXCL, MAX_RECS, MAX_SEC, PUMP_MIN, LATE = 25, 8, 1500, 0.25, 0.20
-HISTORY_DAYS, WARMUP_DAYS, FOLD_DAYS = 90, 30, 10
+HISTORY_DAYS, WARMUP_DAYS, FOLD_DAYS = int(os.getenv('HISTORY_DAYS', '90')), 30, 10
 CALIBRATION_DAYS = 7
 DISCLAIMER = "Probabilistic research signals, not financial advice. Small-cap futures are extremely risky. Recommendation-only: no trades are placed."
 MAJORS = set("""BTC ETH BNB XRP SOL ADA DOGE TRX AVAX DOT LINK MATIC POL LTC BCH SHIB TON ATOM XLM ETC NEAR UNI APT ARB OP FIL HBAR
@@ -352,7 +352,7 @@ def run(now=None):
     jsave(f"{OUT}/history.json", dict(stats=dict(signal=st, watch=stats(wt_p)), series=ser[-500:], predictions=preds[::-1][:150]))
     top_sig = sorted(zip(FEATS, new["w"]), key=lambda kv: -abs(kv[1]))
     jsave(f"{OUT}/latest.json", dict(status="ok", message=msg, run_ts=iso, disclaimer=DISCLAIMER, universe=len(data), threshold_pct=round(100 * new["thr"], 1),
-                                     model=dict(fitted=new["fitted"], n=new.get("n"), pos=new.get("pos"), signals=[dict(feature=k, weight=round(w, 3)) for k, w in top_sig]),
+                                     model=dict(fitted=new["fitted"], n=new.get("n"), pos=new.get("pos"), validation=new.get("validation"), signals=[dict(feature=k, weight=round(w, 3)) for k, w in top_sig]),
                                      recs=recs, pumped_24h=pumped))
     log.info("done: universe=%d recs=%d signal=%d pumped=%d", len(data), len(recs), sum(r["tier"] == "signal" for r in recs), len(pumped))
     return 0
