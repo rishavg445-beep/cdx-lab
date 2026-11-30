@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import numpy as np, pandas as pd, requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+from market_research import capture_market_snapshot
 
 API, PUB = "https://api.coindcx.com", "https://public.coindcx.com"
 MARGIN = os.getenv("MARGIN", "INR")                  # which active-instrument list to scan: INR or USDT
@@ -309,6 +310,14 @@ def run(now=None):
         df = candles(p, nw)
         if df is not None: data[p] = df
     q24 = {p: float((d.v * d.c).iloc[-24:].sum()) for p, d in data.items()}
+    # Archive point-in-time funding, mark premium and order-book observations.
+    # Sample only the 20 highest-turnover contracts to keep public API usage bounded.
+    if time.time() - t0 < MAX_SEC - 120:
+        market_archive = capture_market_snapshot(px, q24, P("state", "market_archive"), now=nw, max_pairs=20)
+    else:
+        market_archive = dict(captured_at=iso, pairs_attempted=0, pairs_saved=0, orderbooks_available=0,
+                              request_errors=0, retention_days=30, archive_file=None,
+                              note="Skipped to preserve scanner time budget.")
     data = {p: d for p, d in data.items() if q24[p] >= MIN_VOL}
     if len(data) < 10: return fail(f"Only {len(data)} usable USDT futures candle series")
     F = {p: feats(d) for p, d in data.items()}
@@ -390,6 +399,7 @@ def run(now=None):
     jsave(f"{OUT}/latest.json", dict(status="ok", message=msg, run_ts=iso, completed_ts=datetime.now(timezone.utc).isoformat(timespec="seconds"), disclaimer=DISCLAIMER,
                                      active_instruments=len(ins), universe=len(data), data_coverage_pct=round(100 * len(data) / max(len(ins), 1), 1),
                                      model_updated=new.get("updated"), retrain_interval_hours=RETRAIN_HOURS, liquidity_floor_usdt=MIN_VOL,
+                                     market_data_archive=market_archive,
                                      threshold_pct=round(100 * new["thr"], 1),
                                      model=dict(fitted=new["fitted"], n=new.get("n"), pos=new.get("pos"), validation=new.get("validation"), signals=[dict(feature=k, weight=round(w, 3)) for k, w in top_sig]),
                                      recs=recs, pumped_24h=pumped))
