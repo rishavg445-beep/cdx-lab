@@ -35,6 +35,16 @@ class ResearchEngineTests(unittest.TestCase):
         result = bot.trade({"c": close, "h": high, "l": low}, 1, 0.10)
         self.assertIsNone(result)
 
+    def test_retraining_waits_until_daily_interval(self):
+        now = pd.Timestamp("2026-11-30T12:00:00Z")
+        model = {"fitted": True, "updated": "2026-11-29T13:00:00Z"}
+        self.assertFalse(bot.retraining_due(model, now))
+        model["updated"] = "2026-11-29T11:00:00Z"
+        self.assertTrue(bot.retraining_due(model, now))
+
+    def test_unfitted_model_is_due_for_training(self):
+        self.assertTrue(bot.retraining_due({"fitted": False}, pd.Timestamp("2026-11-30T12:00:00Z")))
+
 
 if __name__ == "__main__":
     unittest.main()
