@@ -9,15 +9,17 @@ on:
       - "requirements.txt"
       - ".github/workflows/scan.yml"
   schedule:
-    # Exact 45-minute cadence in UTC (GitHub may delay scheduled starts):
-    # 00:00, 00:45, 01:30, 02:15, 03:00, ... then repeat daily.
-    - cron: "0 0,3,6,9,12,15,18,21 * * *"
-    - cron: "45 0,3,6,9,12,15,18,21 * * *"
-    - cron: "30 1,4,7,10,13,16,19,22 * * *"
-    - cron: "15 2,5,8,11,14,17,20,23 * * *"
+    # 45-minute cadence, deliberately offset away from the top of the hour
+    # to reduce GitHub schedule congestion. GitHub remains best-effort.
+    - cron: "7 0,3,6,9,12,15,18,21 * * *"
+    - cron: "52 0,3,6,9,12,15,18,21 * * *"
+    - cron: "37 1,4,7,10,13,16,19,22 * * *"
+    - cron: "22 2,5,8,11,14,17,20,23 * * *"
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: cdx-lab-scan
@@ -49,6 +51,12 @@ jobs:
       - name: Run research-engine tests
         run: python -m unittest discover -s tests -v
 
+      - name: Record scheduled trigger context
+        run: |
+          echo "event=${{ github.event_name }}"
+          echo "schedule=${{ github.event.schedule }}"
+          echo "runner_started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
       - name: Run CoinDCX research scanner
         env:
           MARGIN: USDT
@@ -70,3 +78,19 @@ jobs:
             git rebase origin/main
             git push origin HEAD:main
           fi
+
+      # Commits made with GITHUB_TOKEN do not trigger a second push workflow.
+      # Deploy Pages here so each fresh JSON snapshot reaches the live dashboard.
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload updated dashboard
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+
+      - name: Deploy updated dashboard
+        id: deployment
+        uses: actions/deploy-pages@v4
