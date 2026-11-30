@@ -41,16 +41,21 @@ This roadmap is based on the Gemini institutional quantitative research blueprin
 
 ## Phase 3 — Durable market-data archive
 
-**Next implementation stage**
-- Keep incremental hourly and shorter-interval OHLCV history.
-- Archive CoinDCX futures order-book snapshots and public trade observations at a controlled cadence.
-- Capture CoinDCX futures funding-rate/mark-price fields where supplied by the public ticker.
-- Add Binance USD-M derivatives observations (open interest, taker buy/sell volume, long/short ratios, basis and funding) only after endpoint limits, availability, symbol mapping and GitHub runner reachability are verified.
-- Record timestamps, source, symbol mapping, freshness and missing-data flags.
-- Do not backfill missing derivatives history with fabricated or proxy values.
+**Initial collector implemented; validate live collection and retention**
+- Each scan samples the 20 highest-turnover eligible USDT contracts using CoinDCX's documented public futures order-book endpoint.
+- Stores observed funding/effective funding fields from the public futures ticker, mark-price premium, spread, top-10-level bid/ask quote depth, and quote-depth imbalance.
+- Appends compressed JSONL files under `state/market_archive/` and removes files older than 30 days.
+- Dashboard reports pairs sampled, successful order-book snapshots, request errors and capture time.
+- Missing API fields remain null; no historical derivatives data is fabricated.
+
+**Next within Phase 3**
+- Add incremental OHLCV caching only after verifying API pagination and repository storage growth.
+- Add public trade-flow sampling or WebSocket collection after resource and cadence testing.
+- Add Binance USD-M derivatives observations only after endpoint limits, symbol mapping and runner reachability are verified.
+- Consider an external free-tier store if the compressed Git archive grows too quickly.
 
 **Storage decision**
-- GitHub Actions ephemeral disks are not durable. Use versioned, compact partitions or a deliberately chosen external free-tier store only after measuring repository growth and GitHub limits.
+- GitHub Actions ephemeral disks are not durable. The collector commits compact daily gzip partitions and retains a rolling 30-day window. Measure actual repository growth before extending retention.
 - Store raw observations separately from engineered features and predictions.
 
 ## Phase 4 — Features and labels
