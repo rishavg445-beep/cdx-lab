@@ -286,6 +286,16 @@ def mk(r, m, tier, live):
                 tp2=sig(c * (1 + TARGET)), risk="Very High" if s >= 2 else "High" if s == 1 else "Medium", chg24=round(100 * float(r["chg24"]), 1),
                 vol24=round(float(r["qv24"])), volx=round(float(r["volx"]), 2), reason=why(r, m))
 
+def retraining_due(model, now):
+    """Retrain only for a new model or when the daily refresh interval has elapsed."""
+    if not model or not model.get("fitted"):
+        return True
+    last_fit = pd.to_datetime(model.get("updated"), utc=True, errors="coerce")
+    if pd.isna(last_fit):
+        return True
+    return pd.Timestamp(now) - last_fit >= pd.Timedelta(hours=RETRAIN_HOURS)
+
+
 def run(now=None):
     now = now or datetime.now(timezone.utc); nw = pd.Timestamp(now); iso = now.isoformat(timespec="seconds")
     prev = jload(f"{OUT}/latest.json", {})
@@ -314,8 +324,7 @@ def run(now=None):
     cal_start = cal_end - pd.Timedelta(days=CALIBRATION_DAYS)
     fit_lab = lab[lab.ts < cal_start - pd.Timedelta(hours=H)]
     cal_lab = lab[(lab.ts >= cal_start) & (lab.ts < cal_end)]
-    last_fit = pd.to_datetime(model.get("updated"), utc=True, errors="coerce") if model.get("updated") else pd.NaT
-    retrain_due = (not model.get("fitted")) or pd.isna(last_fit) or (nw - last_fit >= pd.Timedelta(hours=RETRAIN_HOURS))
+    retrain_due = retraining_due_model = retraining_due(model, nw)
     if retrain_due:
         new, delta = train(fit_lab, model)
     else:
