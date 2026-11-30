@@ -324,7 +324,7 @@ def run(now=None):
     cal_start = cal_end - pd.Timedelta(days=CALIBRATION_DAYS)
     fit_lab = lab[lab.ts < cal_start - pd.Timedelta(hours=H)]
     cal_lab = lab[(lab.ts >= cal_start) & (lab.ts < cal_end)]
-    retrain_due = retraining_due_model = retraining_due(model, nw)
+    retrain_due = retraining_due(model, nw)
     if retrain_due:
         new, delta = train(fit_lab, model)
     else:
