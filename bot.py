@@ -16,9 +16,6 @@ RETRAIN_HOURS = 24
 HISTORY_DAYS, WARMUP_DAYS, FOLD_DAYS = int(os.getenv('HISTORY_DAYS', '90')), 30, 10
 CALIBRATION_DAYS = 7
 DISCLAIMER = "Probabilistic research signals, not financial advice. Small-cap futures are extremely risky. Recommendation-only: no trades are placed."
-MAJORS = set("""BTC ETH BNB XRP SOL ADA DOGE TRX AVAX DOT LINK MATIC POL LTC BCH SHIB TON ATOM XLM ETC NEAR UNI APT ARB OP FIL HBAR
-ICP INJ SUI AAVE MKR LDO RUNE ALGO VET EGLD SAND MANA AXS GALA FTM SEI TIA PEPE WIF BONK FLOKI RENDER FET IMX STX EOS XMR
-THETA GRT CRV SNX COMP XTZ KAS TAO WLD ENA JUP PYTH ONDO USDC USDT DAI FDUSD TUSD""".split())
 FEATS = ["vol_spike", "squeeze", "breakout", "mom6", "mom24", "off_low", "rsi", "liq", "green12"]
 PRIOR = dict(vol_spike=.3, squeeze=-.2, breakout=.3, mom6=.2, mom24=.1, off_low=-.1, rsi=.1, liq=-.2, green12=.1)
 LBL = {"vol_spike": lambda v: f"volume x{math.exp(v):.1f} vs 7d avg",
