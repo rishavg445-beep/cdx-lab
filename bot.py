@@ -387,7 +387,7 @@ def run(now=None):
     ser = hist.get("series", []) + [dict(ts=iso, n=st["n"], hit=st["pump_hit_rate"], win=st["win_rate"], avg_ret=st["avg_ret"])]
     jsave(f"{OUT}/history.json", dict(stats=dict(signal=st, watch=stats(wt_p)), series=ser[-500:], predictions=preds[::-1][:150]))
     top_sig = sorted(zip(FEATS, new["w"]), key=lambda kv: -abs(kv[1]))
-    jsave(f"{OUT}/latest.json", dict(status="ok", message=msg, run_ts=iso, disclaimer=DISCLAIMER,
+    jsave(f"{OUT}/latest.json", dict(status="ok", message=msg, run_ts=iso, completed_ts=datetime.now(timezone.utc).isoformat(timespec="seconds"), disclaimer=DISCLAIMER,
                                      active_instruments=len(ins), universe=len(data), data_coverage_pct=round(100 * len(data) / max(len(ins), 1), 1),
                                      model_updated=new.get("updated"), retrain_interval_hours=RETRAIN_HOURS, liquidity_floor_usdt=MIN_VOL,
                                      threshold_pct=round(100 * new["thr"], 1),
