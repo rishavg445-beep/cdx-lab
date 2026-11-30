@@ -15,7 +15,7 @@ MAX_RECS, MAX_SEC, PUMP_MIN, LATE = 8, 1500, 0.25, 0.20
 RETRAIN_HOURS = 24
 HISTORY_DAYS, WARMUP_DAYS, FOLD_DAYS = int(os.getenv('HISTORY_DAYS', '90')), 30, 10
 CALIBRATION_DAYS = 7
-DISCLAIMER = "Probabilistic research signals, not financial advice. Small-cap futures are extremely risky. Recommendation-only: no trades are placed."
+DISCLAIMER = "Probabilistic research signals, not financial advice. Crypto futures, especially low-liquidity contracts, are extremely risky. Recommendation-only: no trades are placed."
 FEATS = ["vol_spike", "squeeze", "breakout", "mom6", "mom24", "off_low", "rsi", "liq", "green12"]
 PRIOR = dict(vol_spike=.3, squeeze=-.2, breakout=.3, mom6=.2, mom24=.1, off_low=-.1, rsi=.1, liq=-.2, green12=.1)
 LBL = {"vol_spike": lambda v: f"volume x{math.exp(v):.1f} vs 7d avg",
