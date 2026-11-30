@@ -20,6 +20,13 @@ CoinDCX futures market research scanner and GitHub Pages dashboard.
 - Records validation statistics, historical backtest metrics, live prediction outcomes, and model-weight changes.
 - Does not place trades or require exchange trading credentials.
 
+## Market microstructure archive
+
+- Each scan samples the 20 highest-turnover eligible USDT contracts using CoinDCX's documented public futures order-book endpoint.
+- Stores observed funding/effective funding, mark-price premium, spread, top-10-level bid/ask quote depth, and depth imbalance.
+- Appends compressed JSONL observations under `state/market_archive/`, retaining a rolling 30-day window.
+- This archive begins when collection is enabled; it does not fabricate or backfill historical order-book data. Missing fields remain null.
+
 ## Live dashboard
 
 The dashboard is served from `docs/index.html` and reads JSON files in `docs/data/`.
