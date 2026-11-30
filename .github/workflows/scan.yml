@@ -67,6 +67,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p state/market_archive
           git add docs/data state/model.json state/predictions.json state/market_archive logs/run.log
           if git diff --cached --quiet; then
             echo "No generated data changes to publish."
