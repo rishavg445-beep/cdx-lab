@@ -92,6 +92,24 @@ jobs:
         with:
           path: docs
 
+      - name: Wait for Pages artifact registration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Artifact uploads can become visible to the Actions API a few seconds
+          # after upload-artifact reports success. Poll before deploy-pages reads it.
+          for attempt in {1..12}; do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+              --jq '.artifacts[]? | select(.name == "github-pages" and .expired == false) | .id' | grep -q .; then
+              echo "github-pages artifact is registered and visible."
+              exit 0
+            fi
+            echo "Waiting for github-pages artifact registration (attempt ${attempt}/12)..."
+            sleep 5
+          done
+          echo "github-pages artifact did not become visible in 60 seconds."
+          exit 1
+
       - name: Deploy updated dashboard
         id: deployment
         uses: actions/deploy-pages@v4
