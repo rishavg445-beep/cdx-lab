@@ -10,8 +10,9 @@ from urllib3.util.retry import Retry
 API, PUB = "https://api.coindcx.com", "https://public.coindcx.com"
 MARGIN = os.getenv("MARGIN", "INR")                  # which active-instrument list to scan: INR or USDT
 H, TARGET, TP1, STAKE, COST = 24, 0.25, 0.15, 0.10, 0.006   # horizon(h), pump target, TP1, stake/trade, round-trip cost
-MIN_VOL = float(os.getenv("MIN_VOL", 100000))        # min approx 24h volume (USDT) = liquidity floor
-TOP_EXCL, MAX_RECS, MAX_SEC, PUMP_MIN, LATE = 25, 8, 1500, 0.25, 0.20
+MIN_VOL = float(os.getenv("MIN_VOL", 0))             # scan all active USDT contracts; liquidity is a risk feature
+MAX_RECS, MAX_SEC, PUMP_MIN, LATE = 8, 1500, 0.25, 0.20
+RETRAIN_HOURS = 24
 HISTORY_DAYS, WARMUP_DAYS, FOLD_DAYS = int(os.getenv('HISTORY_DAYS', '90')), 30, 10
 CALIBRATION_DAYS = 7
 DISCLAIMER = "Probabilistic research signals, not financial advice. Small-cap futures are extremely risky. Recommendation-only: no trades are placed."
@@ -296,14 +297,13 @@ def run(now=None):
     ins = instruments()
     if not ins: return fail("CoinDCX active instruments unavailable (API error or blocked) - will retry next run")
     px, data, t0 = live_prices(), {}, time.time()
-    for p in [p for p in ins if base(p) not in MAJORS]:
+    for p in ins:
         if time.time() - t0 > MAX_SEC: log.warning("time budget reached"); break
         df = candles(p, nw)
         if df is not None: data[p] = df
     q24 = {p: float((d.v * d.c).iloc[-24:].sum()) for p, d in data.items()}
-    top = set(sorted(q24, key=q24.get, reverse=True)[:TOP_EXCL])          # most-traded = most famous -> excluded
-    data = {p: d for p, d in data.items() if p not in top and q24[p] >= MIN_VOL}
-    if len(data) < 10: return fail(f"Only {len(data)} usable small-cap candle series")
+    data = {p: d for p, d in data.items() if q24[p] >= MIN_VOL}
+    if len(data) < 10: return fail(f"Only {len(data)} usable USDT futures candle series")
     F = {p: feats(d) for p, d in data.items()}
     A = {p: dict(ix=d.index, h=d.h.values, l=d.l.values, c=d.c.values) for p, d in data.items()}
     D = pd.concat([f.assign(pair=p, ts=f.index, gain=label(data[p])) for p, f in F.items()], ignore_index=True)
@@ -317,7 +317,12 @@ def run(now=None):
     cal_start = cal_end - pd.Timedelta(days=CALIBRATION_DAYS)
     fit_lab = lab[lab.ts < cal_start - pd.Timedelta(hours=H)]
     cal_lab = lab[(lab.ts >= cal_start) & (lab.ts < cal_end)]
-    new, delta = train(fit_lab, model)
+    last_fit = pd.to_datetime(model.get("updated"), utc=True, errors="coerce") if model.get("updated") else pd.NaT
+    retrain_due = (not model.get("fitted")) or pd.isna(last_fit) or (nw - last_fit >= pd.Timedelta(hours=RETRAIN_HOURS))
+    if retrain_due:
+        new, delta = train(fit_lab, model)
+    else:
+        new, delta = model, None
     learn = jload(f"{OUT}/learning.json", [])
     if delta is not None:
         if len(cal_lab) >= 20:
@@ -339,7 +344,10 @@ def run(now=None):
                           n_train=len(fit_lab), positives=int(fit_lab.y.sum()), calibration_samples=len(cal_lab),
                           validation=new.get("validation"),
                           changes=[dict(feature=k, delta=round(v, 3), weight=round(new["w"][FEATS.index(k)], 3)) for k, v in ch]))
-    new["updated"] = iso; jsave(MODEL, new); jsave(f"{OUT}/learning.json", learn[-100:])
+    if delta is not None:
+        new["updated"] = iso
+        jsave(MODEL, new)
+    jsave(f"{OUT}/learning.json", learn[-100:])
     bt = backtest(D, A)
     jsave(f"{OUT}/backtest.json", dict(bt, ts=iso))
     # --- score latest completed bar of every pair ---
@@ -373,7 +381,10 @@ def run(now=None):
     ser = hist.get("series", []) + [dict(ts=iso, n=st["n"], hit=st["pump_hit_rate"], win=st["win_rate"], avg_ret=st["avg_ret"])]
     jsave(f"{OUT}/history.json", dict(stats=dict(signal=st, watch=stats(wt_p)), series=ser[-500:], predictions=preds[::-1][:150]))
     top_sig = sorted(zip(FEATS, new["w"]), key=lambda kv: -abs(kv[1]))
-    jsave(f"{OUT}/latest.json", dict(status="ok", message=msg, run_ts=iso, disclaimer=DISCLAIMER, universe=len(data), threshold_pct=round(100 * new["thr"], 1),
+    jsave(f"{OUT}/latest.json", dict(status="ok", message=msg, run_ts=iso, disclaimer=DISCLAIMER,
+                                     active_instruments=len(ins), universe=len(data), data_coverage_pct=round(100 * len(data) / max(len(ins), 1), 1),
+                                     model_updated=new.get("updated"), retrain_interval_hours=RETRAIN_HOURS, liquidity_floor_usdt=MIN_VOL,
+                                     threshold_pct=round(100 * new["thr"], 1),
                                      model=dict(fitted=new["fitted"], n=new.get("n"), pos=new.get("pos"), validation=new.get("validation"), signals=[dict(feature=k, weight=round(w, 3)) for k, w in top_sig]),
                                      recs=recs, pumped_24h=pumped))
     log.info("done: universe=%d recs=%d signal=%d pumped=%d", len(data), len(recs), sum(r["tier"] == "signal" for r in recs), len(pumped))
