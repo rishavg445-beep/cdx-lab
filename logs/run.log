@@ -1,1 +1,3 @@
-2026-12-03 19:43:59,236 INFO done: universe=505 recs=7 signal=2 pumped=3
+2026-12-04 09:59:11,184 WARNING GET https://public.coindcx.com/market_data/candlesticks failed: Response ended prematurely
+2026-12-04 10:02:36,683 WARNING Retrying (Retry(total=3, connect=None, read=None, redirect=None, status=None)) after connection broken by 'ReadTimeoutError("HTTPSConnectionPool(host='public.coindcx.com', port=443): Read timed out. (read timeout=25)")': /market_data/candlesticks?pair=B-STEEM_USDT&resolution=60&pcode=f&from=1788601825&to=1791193825
+2026-12-04 10:06:06,886 INFO done: universe=504 recs=6 signal=1 pumped=0
