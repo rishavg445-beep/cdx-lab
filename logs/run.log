@@ -1,1 +1,1 @@
-2026-12-06 19:04:29,039 INFO done: universe=505 recs=8 signal=3 pumped=12
+2026-12-06 20:22:28,194 ERROR CoinDCX active instruments unavailable (API error or blocked) - will retry next run
