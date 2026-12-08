@@ -1,2 +1,1 @@
-2026-12-08 18:11:29,461 WARNING Retrying (Retry(total=3, connect=None, read=None, redirect=None, status=None)) after connection broken by 'ReadTimeoutError("HTTPSConnectionPool(host='public.coindcx.com', port=443): Read timed out. (read timeout=25)")': /market_data/candlesticks?pair=B-ALPINE_USDT&resolution=60&pcode=f&from=1794161288&to=1796753288
-2026-12-08 18:23:05,009 INFO done: universe=505 recs=5 signal=0 pumped=6
+2026-12-08 19:22:49,579 INFO done: universe=506 recs=8 signal=3 pumped=6
