@@ -1,1 +1,2 @@
-2026-12-17 19:54:53,690 INFO done: universe=501 recs=6 signal=1 pumped=7
+2026-12-17 20:08:17,037 WARNING Retrying (Retry(total=3, connect=None, read=None, redirect=None, status=None)) after connection broken by 'RemoteDisconnected('Remote end closed connection without response')': /market_data/candlesticks?pair=B-GPS_USDT&resolution=60&pcode=f&from=1789761655&to=1792353655
+2026-12-17 20:15:23,311 INFO done: universe=501 recs=7 signal=2 pumped=7
