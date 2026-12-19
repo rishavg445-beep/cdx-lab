@@ -1,2 +1,1 @@
-2026-12-19 05:03:44,695 WARNING Retrying (Retry(total=3, connect=None, read=None, redirect=None, status=None)) after connection broken by 'ReadTimeoutError("HTTPSConnectionPool(host='public.coindcx.com', port=443): Read timed out. (read timeout=25)")': /market_data/candlesticks?pair=B-MORPHO_USDT&resolution=60&pcode=f&from=1795064262&to=1797656262
-2026-12-19 05:11:33,349 INFO done: universe=503 recs=7 signal=2 pumped=1
+2026-12-19 05:59:58,334 INFO done: universe=503 recs=7 signal=2 pumped=2
